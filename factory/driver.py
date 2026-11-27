@@ -22,7 +22,7 @@ from factory.proto_io import bootstrap_sys_path  # noqa: E402
 
 bootstrap_sys_path(REPO_ROOT)
 
-from factory import jj_ops, proto_io, state_machine  # noqa: E402
+from factory import checkpoint, jj_ops, proto_io, state_machine  # noqa: E402
 from proto import config_pb2, task_pb2  # noqa: E402
 
 
@@ -82,6 +82,11 @@ async def run_factory() -> dict:
 
     main_bookmark = config.main_bookmark or "main"
     jj_ops.ensure_bookmark(REPO_ROOT, main_bookmark)
+    impl_forbidden_patterns = (
+        list(config.boundaries.implementor_forbidden_filename_patterns)
+        or list(jj_ops.DEFAULT_TEST_FILENAME_PATTERNS)
+    )
+    max_src_binary_bytes = config.max_src_binary_bytes
 
     impl_model = proto_io.model_tier_to_workflow_arg(config.models.implementor)
     tester_model = proto_io.model_tier_to_workflow_arg(config.models.tester)
@@ -107,16 +112,34 @@ async def run_factory() -> dict:
         staging_reports_dir.mkdir(parents=True, exist_ok=True)
         staged_reports: list[Path] = []
 
-        # Commit A: Implementor change on top of main_bookmark
-        if task.implementor_change_id:
-            jj_ops.edit_change(REPO_ROOT, task.implementor_change_id)
-            impl_change_id = task.implementor_change_id
+        # Commit A: Implementor change on top of main_bookmark (auto-resume if live)
+        impl_change_id, tester_change_id, resumed_from_ckpt = (
+            checkpoint.resolve_resumable_changes(
+                REPO_ROOT,
+                task.id,
+                task.implementor_change_id,
+                task.tester_change_id,
+                jj_ops.change_exists,
+            )
+        )
+        if impl_change_id:
+            if resumed_from_ckpt:
+                log(  # noqa: F821
+                    f"[{task.id}] Auto-resuming from checkpoint: "
+                    f"A={impl_change_id} B={tester_change_id or '(none)'}"
+                )
+            jj_ops.rebase_onto_main(REPO_ROOT, impl_change_id, main_bookmark)
+            jj_ops.edit_change(REPO_ROOT, impl_change_id)
+            task.implementor_change_id = impl_change_id
+            task.tester_change_id = tester_change_id
         else:
             impl_change_id, _ = jj_ops.create_implementor_change(
                 REPO_ROOT, main_bookmark, task.id, task.title
             )
             task.implementor_change_id = impl_change_id
-        tester_change_id = task.tester_change_id or ""
+            task.tester_change_id = ""
+            tester_change_id = ""
+        checkpoint.save_checkpoint(REPO_ROOT, task.id, impl_change_id, tester_change_id)
 
         impl_agent = agent(  # noqa: F821
             prompt=_read_prompt("implementor"),
@@ -133,12 +156,21 @@ async def run_factory() -> dict:
         feedback = ""
         merged = False
 
-        def _persist_queue_and_reports() -> None:
-            for sr in staged_reports:
-                dest = REPO_ROOT / "tasks" / "reports" / sr.name
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(sr.read_text(encoding="utf-8"), encoding="utf-8")
-            proto_io.save_queue(queue_path, queue)
+        def _persist_queue_and_reports(reason: str = "status and report") -> None:
+            def _write_files() -> None:
+                for sr in staged_reports:
+                    dest = REPO_ROOT / "tasks" / "reports" / sr.name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(sr.read_text(encoding="utf-8"), encoding="utf-8")
+                proto_io.save_queue(queue_path, queue)
+
+            jj_ops.commit_bookkeeping_and_advance(
+                REPO_ROOT,
+                main_bookmark,
+                f"chore(factory): record {task.id} {reason}",
+                _write_files,
+            )
+            staged_reports.clear()
 
         try:
             while True:
@@ -160,6 +192,7 @@ async def run_factory() -> dict:
                     impl_files,
                     config.boundaries.implementor_allowed_prefixes,
                     config.boundaries.implementor_forbidden_prefixes,
+                    forbidden_filename_patterns=impl_forbidden_patterns,
                 )
                 if violations:
                     log(f"[{task.id}] Implementor boundary violation: {violations}")  # noqa: F821
@@ -172,9 +205,15 @@ async def run_factory() -> dict:
                         continue
                     task.status = task_pb2.TASK_STATUS_BLOCKED
                     task.blocked_reason = feedback
-                    jj_ops.run_jj(["new", main_bookmark], REPO_ROOT)
-                    _persist_queue_and_reports()
+                    _persist_queue_and_reports("BLOCKED status and report")
+                    checkpoint.clear_checkpoint(REPO_ROOT)
                     return {"status": "BLOCKED", "task_id": task.id, "completed": completed_ids}
+
+                binary_warning = jj_ops.check_large_binaries(
+                    REPO_ROOT, impl_files, max_src_binary_bytes
+                )
+                if binary_warning:
+                    log(f"[{task.id}] WARNING: {binary_warning}")  # noqa: F821
 
                 impl_commit_id = jj_ops.get_commit_id(REPO_ROOT, impl_change_id)
                 task.latest_commit_id = impl_commit_id
@@ -186,14 +225,23 @@ async def run_factory() -> dict:
                         REPO_ROOT, impl_change_id, task.id
                     )
                     task.tester_change_id = tester_change_id
+                    checkpoint.save_checkpoint(
+                        REPO_ROOT, task.id, impl_change_id, tester_change_id
+                    )
                 else:
                     jj_ops.edit_change(REPO_ROOT, tester_change_id)
 
                 log(f"[{task.id}] Attempt {task.attempts}: Tester turn (impl commit {impl_commit_id[:12]})")  # noqa: F821
+                binary_note = (
+                    f"\nNon-blocking size-budget note: {binary_warning}\n"
+                    if binary_warning
+                    else ""
+                )
                 tester_prompt = (
                     f"Verify and review the implementation for:\n\n{brief}\n"
                     f"Implementor summary: {impl_res.get('summary', '')}\n"
                     f"Implementor files: {impl_files}\n"
+                    f"{binary_note}"
                     f"Write/update automated tests under `tests/` only, run Bazel tests "
                     f"(and live harness if configured), and return the structured report."
                 )
@@ -218,7 +266,9 @@ async def run_factory() -> dict:
                 report.implementor_commit_id = impl_commit_id
                 report.tester_commit_id = tester_commit_id
 
-                report_name = f"{task.id}_attempt_{task.attempts}.textproto"
+                report_name = state_machine.format_report_filename(
+                    task.id, task.spec_revisions_used, task.attempts
+                )
                 staged_path = staging_reports_dir / report_name
                 proto_io.save_report(staged_path, report)
                 staged_reports.append(staged_path)
@@ -261,7 +311,8 @@ async def run_factory() -> dict:
                     )
                     task.status = task_pb2.TASK_STATUS_DONE
                     task.latest_commit_id = final_commit
-                    _persist_queue_and_reports()
+                    _persist_queue_and_reports("status and report")
+                    checkpoint.clear_checkpoint(REPO_ROOT)
                     completed_ids.append(task.id)
                     log(f"[{task.id}] Merged to {main_bookmark} at {final_commit[:12]}")  # noqa: F821
                     merged = True
@@ -289,8 +340,8 @@ async def run_factory() -> dict:
                         model=spec_model,
                     )
                     action = state_machine.apply_spec_revision(queue, task, rev)
-                    jj_ops.run_jj(["new", main_bookmark], REPO_ROOT)
-                    _persist_queue_and_reports()
+                    _persist_queue_and_reports(f"spec {action.lower()} and report")
+                    checkpoint.clear_checkpoint(REPO_ROOT)
                     log(f"[{task.id}] Spec Manager action: {action} ({rev.get('reason', '')})")  # noqa: F821
                     if action == "BLOCK":
                         return {
@@ -305,8 +356,8 @@ async def run_factory() -> dict:
                 # BLOCKED
                 task.status = task_pb2.TASK_STATUS_BLOCKED
                 task.blocked_reason = feedback
-                jj_ops.run_jj(["new", main_bookmark], REPO_ROOT)
-                _persist_queue_and_reports()
+                _persist_queue_and_reports("BLOCKED status and report")
+                checkpoint.clear_checkpoint(REPO_ROOT)
                 log(  # noqa: F821
                     f"[{task.id}] BLOCKED. Preserving jj changes "
                     f"A={impl_change_id} B={tester_change_id} for human inspection."

@@ -38,12 +38,18 @@ When the user describes a high-level goal or feature set:
    - Optional `live_harness` (`name`, `command`, optional `skill_path` pointing
      to a `SKILL.md` for specialized E2E harnesses like an emulator or browser,
      and `artifact_dir`)
-3. Validate the queue before running the factory:
-   ```bash
-   bazel run //factory:queue_cli -- validate
-   ```
-4. Present the task list to the user and ask for confirmation before starting
-   Phase 2.
+3. Run the **Phase 1 Preflight Checklist** before launching Phase 2:
+   - Run `bazel test //...` and confirm it passes cleanly (catches OS/SDK/toolchain
+     issues such as macOS Xcode `DEVELOPER_DIR` and missing `MODULE.bazel` deps).
+   - Verify any required external binaries, live harness tools, and OS
+     permissions (e.g., emulators, browsers, screen recording/accessibility) are
+     available and working.
+   - Validate the queue:
+     ```bash
+     bazel run //factory:queue_cli -- validate
+     ```
+4. Present the task list and preflight results to the user and ask for
+   confirmation before starting Phase 2.
 
 ## Phase 2: Autonomous Factory Execution (`run_workflow`)
 
@@ -63,22 +69,31 @@ the queue is empty or a task becomes `BLOCKED`.
 
 ### What the Driver Enforces Deterministically
 
-- **Commit A (`src/`):** Implementor edits only `src/`. The driver checks
-  `jj diff -r A --name-only` and rejects boundary violations automatically.
+- **Commit A (`src/`):** Implementor edits only `src/` and may not add test
+  files (`*_test.*`, `test_*.*`, `*.test.*`, `*.spec.*`) inside `src/`. The
+  driver checks `jj diff -r A --name-only` and rejects boundary violations
+  automatically, and logs a non-blocking warning if binary blobs in `src/`
+  exceed `max_src_binary_bytes` (default 2 MiB).
 - **Commit B (`tests/`):** Tester works in a child commit `B` on top of `A`,
   restricted to `tests/`. On rejection, Implementor edits `A` and `jj`
   automatically rebases `B` onto the updated `A`.
 - **Verification Gate:** Every acceptance criterion must pass, `bazel test` must
   pass, any configured `live_harness` must run and pass, and zero
   `FINDING_SEVERITY_BLOCKING` findings may remain. Reports are saved to
-  `tasks/reports/<task_id>_attempt_<N>.textproto`.
-- **Retry & Escalation:** Up to 3 Implementor↔Tester cycles per task; on the 3rd
-  failure the driver invokes Spec Manager once to `REVISE`, `SPLIT`, or `BLOCK`.
-  If still failing, the task is marked `BLOCKED`, `jj` changes `A`/`B` are
-  preserved for inspection, and the workflow stops for human triage.
-- **VCS Merge:** Only after exact `implementor_commit_id` verification does the
-  driver invoke the VCS agent (Conventional Commits) and deterministically
-  squash `B` into `A`, advance `main`, and open a clean working copy.
+  `tasks/reports/<task_id>_r<rev>_attempt_<N>.textproto` so spec revisions never
+  overwrite earlier reports.
+- **Retry, Escalation & Crash Auto-Resume:** Up to 3 Implementor↔Tester cycles
+  per task; on the 3rd failure the driver invokes Spec Manager once to `REVISE`,
+  `SPLIT`, or `BLOCK`. Active change IDs are checkpointed to
+  `.factory_workspaces/checkpoint.json` before awaiting agents so restarts
+  auto-resume on Commit A. If still failing, the task is marked `BLOCKED`, `jj`
+  changes `A`/`B` are preserved for inspection, and the workflow stops for human
+  triage.
+- **VCS Merge & Linear Bookkeeping:** Only after exact `implementor_commit_id`
+  verification does the driver invoke the VCS agent (Conventional Commits) and
+  deterministically squash `B` into `A`, advance `main`, and commit
+  `tasks/queue.textproto` and `tasks/reports/*.textproto` linearly onto `main`
+  before opening a clean empty working copy.
 
 ## Triaging a `BLOCKED` Task
 

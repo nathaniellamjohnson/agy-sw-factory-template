@@ -7,6 +7,13 @@ from typing import Any
 from proto import config_pb2, task_pb2, test_report_pb2
 
 
+def format_report_filename(
+    task_id: str, spec_revisions_used: int, attempt: int
+) -> str:
+    """Return a revision-scoped report filename so REVISE never overwrites prior reports."""
+    return f"{task_id}_r{spec_revisions_used}_attempt_{attempt}.textproto"
+
+
 def validate_queue(queue: task_pb2.TaskQueue) -> list[str]:
     """Validate task IDs, dependencies, cycles, and acceptance criteria."""
     errors: list[str] = []

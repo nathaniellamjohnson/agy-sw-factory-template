@@ -12,6 +12,9 @@ class ProtoIOTest(unittest.TestCase):
         self.assertEqual(cfg.main_bookmark, "main")
         self.assertEqual(cfg.max_implementor_retries, 3)
         self.assertTrue(cfg.allow_spec_manager_revise_once)
+        self.assertEqual(cfg.max_src_binary_bytes, 2097152)
+        self.assertIn("*_test.*", list(cfg.boundaries.implementor_forbidden_filename_patterns))
+        self.assertIn("test_*.*", list(cfg.boundaries.implementor_forbidden_filename_patterns))
         self.assertEqual(
             proto_io.model_tier_to_workflow_arg(cfg.models.vcs), "flash"
         )

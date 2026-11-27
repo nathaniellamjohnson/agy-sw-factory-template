@@ -119,6 +119,29 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual([x.id for x in q.tasks], ["T001", "T001a", "T001b"])
         self.assertEqual(list(q.tasks[2].depends_on), ["T001a"])
 
+    def test_format_report_filename_scopes_by_spec_revision(self) -> None:
+        q = task_pb2.TaskQueue(project_name="test")
+        t = q.tasks.add()
+        t.CopyFrom(_make_task("T001"))
+
+        pre_rev = state_machine.format_report_filename(t.id, t.spec_revisions_used, 1)
+        self.assertEqual(pre_rev, "T001_r0_attempt_1.textproto")
+
+        action = state_machine.apply_spec_revision(
+            q,
+            q.tasks[0],
+            {"action": "REVISE", "reason": "Clarify spec", "revised_description": "Updated"},
+        )
+        self.assertEqual(action, "REVISE")
+        self.assertEqual(q.tasks[0].attempts, 0)
+        self.assertEqual(q.tasks[0].spec_revisions_used, 1)
+
+        post_rev = state_machine.format_report_filename(
+            q.tasks[0].id, q.tasks[0].spec_revisions_used, 1
+        )
+        self.assertEqual(post_rev, "T001_r1_attempt_1.textproto")
+        self.assertNotEqual(pre_rev, post_rev)
+
 
 if __name__ == "__main__":
     unittest.main()

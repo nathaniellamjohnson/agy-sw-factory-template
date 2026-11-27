@@ -26,6 +26,14 @@ py_library(
 )
 
 py_library(
+    name = "checkpoint",
+    srcs = [
+        "__init__.py",
+        "checkpoint.py",
+    ],
+)
+
+py_library(
     name = "state_machine",
     srcs = [
         "__init__.py",

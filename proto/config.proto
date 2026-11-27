@@ -26,6 +26,8 @@ message PathBoundaries {
   repeated string tester_allowed_prefixes = 3;
   // Prefixes the Tester is strictly forbidden from touching.
   repeated string tester_forbidden_prefixes = 4;
+  // Filename glob patterns forbidden inside Implementor-allowed paths (e.g., "*_test.*").
+  repeated string implementor_forbidden_filename_patterns = 5;
 }
 
 message LiveHarness {
@@ -57,4 +59,6 @@ message FactoryConfig {
   PathBoundaries boundaries = 7;
   // Optional project-wide default live harness (can be overridden per Task).
   LiveHarness default_live_harness = 8;
+  // Soft size budget in bytes for binary blobs introduced under src/ (0 = 2 MiB default, <0 = disabled).
+  int64 max_src_binary_bytes = 9;
 }

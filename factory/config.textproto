@@ -3,6 +3,7 @@ main_bookmark: "main"
 default_bazel_test_target: "//..."
 max_implementor_retries: 3
 allow_spec_manager_revise_once: true
+max_src_binary_bytes: 2097152
 
 models {
   spec_manager: MODEL_TIER_INHERIT
@@ -17,6 +18,10 @@ boundaries {
   implementor_forbidden_prefixes: "tasks/"
   implementor_forbidden_prefixes: "factory/"
   implementor_forbidden_prefixes: ".agents/"
+  implementor_forbidden_filename_patterns: "*_test.*"
+  implementor_forbidden_filename_patterns: "test_*.*"
+  implementor_forbidden_filename_patterns: "*.test.*"
+  implementor_forbidden_filename_patterns: "*.spec.*"
 
   tester_allowed_prefixes: "tests/"
   tester_forbidden_prefixes: "src/"

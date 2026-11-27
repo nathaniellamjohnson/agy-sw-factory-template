@@ -28,3 +28,12 @@ py_test(
     srcs = ["jj_ops_test.py"],
     deps = ["//factory:jj_ops"],
 )
+
+py_test(
+    name = "checkpoint_test",
+    srcs = ["checkpoint_test.py"],
+    deps = [
+        "//factory:checkpoint",
+        "//factory:jj_ops",
+    ],
+)
