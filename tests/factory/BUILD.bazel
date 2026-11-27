@@ -37,3 +37,21 @@ py_test(
         "//factory:jj_ops",
     ],
 )
+
+py_test(
+    name = "cleanup_test",
+    srcs = ["cleanup_test.py"],
+    deps = [
+        "//factory:cleanup",
+        "//factory:jj_ops",
+        "//factory:proto_io",
+        "//proto:task_py_proto",
+        "//scripts:queue_cli_lib",
+    ],
+)
+
+py_test(
+    name = "export_product_test",
+    srcs = ["export_product_test.py"],
+    deps = ["//scripts:export_product_lib"],
+)

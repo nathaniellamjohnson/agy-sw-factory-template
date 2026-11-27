@@ -2,4 +2,31 @@ load("@rules_python//python:defs.bzl", "py_library")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["queue_cli.py"])
+exports_files([
+    "export_product.py",
+    "queue_cli.py",
+])
+
+py_library(
+    name = "queue_cli_lib",
+    srcs = [
+        "__init__.py",
+        "queue_cli.py",
+    ],
+    deps = [
+        "//factory:cleanup",
+        "//factory:jj_ops",
+        "//factory:proto_io",
+        "//factory:state_machine",
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+    ],
+)
+
+py_library(
+    name = "export_product_lib",
+    srcs = [
+        "__init__.py",
+        "export_product.py",
+    ],
+)

@@ -4,6 +4,7 @@ default_bazel_test_target: "//..."
 max_implementor_retries: 3
 allow_spec_manager_revise_once: true
 max_src_binary_bytes: 2097152
+artifact_retention_count: 2
 
 models {
   spec_manager: MODEL_TIER_INHERIT

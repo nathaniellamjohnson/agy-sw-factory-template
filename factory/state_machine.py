@@ -2,9 +2,26 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import Any
 
 from proto import config_pb2, task_pb2, test_report_pb2
+
+REQUIRED_ARTIFACT_DIR_PREFIX = ".factory_workspaces/artifacts/"
+
+
+def is_valid_artifact_dir(artifact_dir: str) -> bool:
+    """Return True if artifact_dir is a safe relative path under .factory_workspaces/artifacts/."""
+    if not artifact_dir or artifact_dir.startswith("/") or artifact_dir.startswith("\\"):
+        return False
+    posix = artifact_dir.replace("\\", "/")
+    parts = PurePosixPath(posix).parts
+    if ".." in parts:
+        return False
+    norm = "/".join(p for p in parts if p != ".")
+    return norm.startswith(REQUIRED_ARTIFACT_DIR_PREFIX) and len(norm) > len(
+        REQUIRED_ARTIFACT_DIR_PREFIX
+    )
 
 
 def format_report_filename(
@@ -33,6 +50,13 @@ def validate_queue(queue: task_pb2.TaskQueue) -> list[str]:
             task_pb2.TASK_STATUS_SUPERSEDED,
         ):
             errors.append(f"Task {t.id} has no acceptance_criteria.")
+        if t.HasField("live_harness") and t.live_harness.artifact_dir:
+            if not is_valid_artifact_dir(t.live_harness.artifact_dir):
+                errors.append(
+                    f"Task {t.id} has invalid live_harness.artifact_dir "
+                    f"'{t.live_harness.artifact_dir}': must be a relative path under "
+                    f"'{REQUIRED_ARTIFACT_DIR_PREFIX}'."
+                )
 
     for t in queue.tasks:
         for dep in t.depends_on:

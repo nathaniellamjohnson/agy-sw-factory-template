@@ -36,6 +36,7 @@ try:
     from proto import config_pb2, task_pb2, test_report_pb2
 except ImportError:
     bootstrap_sys_path(Path(__file__).resolve().parent.parent)
+    sys.modules.pop("proto", None)
     from google.protobuf import json_format, text_format
     from proto import config_pb2, task_pb2, test_report_pb2
 

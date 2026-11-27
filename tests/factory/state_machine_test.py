@@ -142,6 +142,37 @@ class StateMachineTest(unittest.TestCase):
         self.assertEqual(post_rev, "T001_r1_attempt_1.textproto")
         self.assertNotEqual(pre_rev, post_rev)
 
+    def test_validate_queue_requires_artifact_dir_under_factory_workspaces(self) -> None:
+        bad_dirs = [
+            "src/artifacts",
+            "tests/e2e/out",
+            "tasks/reports/T001",
+            "artifacts/T001",
+            "/tmp/abs_artifacts",
+            ".factory_workspaces/artifacts/../escape",
+            ".factory_workspaces/artifacts/",
+        ]
+        for bad in bad_dirs:
+            q = task_pb2.TaskQueue(project_name="test")
+            t = q.tasks.add()
+            t.CopyFrom(_make_task("T001"))
+            t.live_harness.name = "harness"
+            t.live_harness.command = "echo ok"
+            t.live_harness.artifact_dir = bad
+            errors = state_machine.validate_queue(q)
+            self.assertTrue(
+                any("artifact_dir" in e for e in errors),
+                f"Expected artifact_dir error for {bad!r}, got {errors}",
+            )
+
+        q_ok = task_pb2.TaskQueue(project_name="test")
+        t_ok = q_ok.tasks.add()
+        t_ok.CopyFrom(_make_task("T001"))
+        t_ok.live_harness.name = "harness"
+        t_ok.live_harness.command = "echo ok"
+        t_ok.live_harness.artifact_dir = ".factory_workspaces/artifacts/T001"
+        self.assertEqual(state_machine.validate_queue(q_ok), [])
+
 
 if __name__ == "__main__":
     unittest.main()

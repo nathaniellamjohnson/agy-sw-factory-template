@@ -37,7 +37,8 @@ When the user describes a high-level goal or feature set:
    - Optional `bazel_targets` (defaults to `//...`)
    - Optional `live_harness` (`name`, `command`, optional `skill_path` pointing
      to a `SKILL.md` for specialized E2E harnesses like an emulator or browser,
-     and `artifact_dir`)
+     and `artifact_dir` — which **must** be a relative path under
+     `.factory_workspaces/artifacts/<task_id>`)
 3. Run the **Phase 1 Preflight Checklist** before launching Phase 2:
    - Run `bazel test //...` and confirm it passes cleanly (catches OS/SDK/toolchain
      issues such as macOS Xcode `DEVELOPER_DIR` and missing `MODULE.bazel` deps).
@@ -75,8 +76,11 @@ the queue is empty or a task becomes `BLOCKED`.
   automatically, and logs a non-blocking warning if binary blobs in `src/`
   exceed `max_src_binary_bytes` (default 2 MiB).
 - **Commit B (`tests/`):** Tester works in a child commit `B` on top of `A`,
-  restricted to `tests/`. On rejection, Implementor edits `A` and `jj`
-  automatically rebases `B` onto the updated `A`.
+  restricted to `tests/`. Ephemeral/junk files (`.log`, `.tmp`, `.DS_Store`,
+  `__pycache__/`, `*.pyc`) are rejected in both Commit A and Commit B, and
+  stray media/screenshot files (`.png`, `.jpg`, `.mp4`, etc.) under `tests/`
+  are rejected unless inside a `testdata/` fixture directory. On rejection,
+  Implementor edits `A` and `jj` automatically rebases `B` onto the updated `A`.
 - **Verification Gate:** Every acceptance criterion must pass, `bazel test` must
   pass, any configured `live_harness` must run and pass, and zero
   `FINDING_SEVERITY_BLOCKING` findings may remain. Reports are saved to
@@ -89,11 +93,49 @@ the queue is empty or a task becomes `BLOCKED`.
   auto-resume on Commit A. If still failing, the task is marked `BLOCKED`, `jj`
   changes `A`/`B` are preserved for inspection, and the workflow stops for human
   triage.
-- **VCS Merge & Linear Bookkeeping:** Only after exact `implementor_commit_id`
-  verification does the driver invoke the VCS agent (Conventional Commits) and
-  deterministically squash `B` into `A`, advance `main`, and commit
-  `tasks/queue.textproto` and `tasks/reports/*.textproto` linearly onto `main`
-  before opening a clean empty working copy.
+- **VCS Merge, Linear Bookkeeping & Rolling Artifact Retention:** Only after
+  exact `implementor_commit_id` verification does the driver invoke the VCS
+  agent (Conventional Commits) and deterministically squash `B` into `A`,
+  advance `main`, commit `tasks/queue.textproto` and `tasks/reports/*.textproto`
+  linearly onto `main`, open a clean empty working copy, and prune
+  `.factory_workspaces/artifacts/<task_id>` dirs older than the last
+  `artifact_retention_count` (default `2`) completed tasks while always
+  preserving artifacts for `BLOCKED` tasks.
+
+## Phase 3: Post-Engineering Cleanup, Finalize & Clean Export
+
+When Phase 2 finishes (`status == "DONE"`), the driver prints concise next steps
+for local hygiene, optional repo finalization, and standalone product export:
+
+### 1. One-Command Local Hygiene (`scripts/clean.sh`)
+Run without spinning up Bazel (avoiding Bazel server lock deadlocks):
+```bash
+bash scripts/clean.sh --dry-run   # preview cleanup
+bash scripts/clean.sh             # remove non-BLOCKED artifacts, __pycache__/*.pyc, dangling empty unnamed jj commits
+bash scripts/clean.sh --all       # also clear artifacts for BLOCKED tasks (jj changes remain protected)
+bash scripts/clean.sh --bazel     # also run `bazel clean` to remove bazel-* root symlinks
+```
+
+### 2. Optional Finalize & De-Scaffold Pass
+Before shipping or archiving, you can run a human-triggered cleanup pass to:
+- Remove template scaffolding (`src/sample/`, `tests/sample/`).
+- Remove any superseded milestone stubs or temporary harness scripts.
+- Update `README.md` with product build, test, and usage instructions.
+
+### 3. Non-Destructive Standalone Product Export (`scripts/export_product.py`)
+Export a clean standalone product repo (containing only `src/`, `tests/`
+excluding `tests/factory/`, and product root files) while keeping the factory
+repository intact for future iterations:
+```bash
+python3 scripts/export_product.py /path/to/clean-product --dry-run
+python3 scripts/export_product.py /path/to/clean-product --git-init --verify
+```
+Supported flags:
+- `--dry-run`: preview files to export without writing.
+- `--force`: allow exporting into a non-empty `<dest>`.
+- `--git-init`: initialize a fresh git repository with an initial commit in `<dest>`.
+- `--verify`: run `bazel test //...` inside `<dest>` to confirm zero factory dependencies.
+- `--include-sample`: include `src/sample/` and `tests/sample/` in the exported tree.
 
 ## Triaging a `BLOCKED` Task
 

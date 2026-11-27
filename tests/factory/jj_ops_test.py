@@ -64,6 +64,43 @@ class JJOpsIntegrationTest(unittest.TestCase):
             [],
         )
 
+    def test_boundary_blocks_ephemeral_and_stray_media_files(self) -> None:
+        ephemeral_src = [
+            "src/debug.log",
+            "src/scratch.tmp",
+            "src/.DS_Store",
+            "src/__pycache__/mod.cpython-312.pyc",
+            "src/mod.pyc",
+        ]
+        src_violations = jj_ops.check_path_boundaries(
+            ["src/assets/logo.png", *ephemeral_src],
+            allowed_prefixes=["src/"],
+            forbidden_prefixes=["tests/"],
+            forbidden_filename_patterns=jj_ops.DEFAULT_TEST_FILENAME_PATTERNS,
+        )
+        self.assertEqual(len(src_violations), len(ephemeral_src))
+        # Product image assets under src/ must be allowed.
+        self.assertFalse(any("logo.png" in v for v in src_violations))
+
+        tester_files = [
+            "tests/e2e/run.log",
+            "tests/e2e/shot.png",
+            "tests/e2e/clip.mp4",
+            "tests/e2e/testdata/golden.png",
+            "tests/e2e/e2e_test.py",
+        ]
+        tester_violations = jj_ops.check_path_boundaries(
+            tester_files,
+            allowed_prefixes=["tests/"],
+            forbidden_prefixes=["src/"],
+            forbid_media_outside_testdata=True,
+        )
+        self.assertEqual(len(tester_violations), 3)
+        self.assertTrue(any("run.log" in v for v in tester_violations))
+        self.assertTrue(any("shot.png" in v for v in tester_violations))
+        self.assertTrue(any("clip.mp4" in v for v in tester_violations))
+        self.assertFalse(any("golden.png" in v for v in tester_violations))
+
     def test_check_large_binaries(self) -> None:
         src_dir = self.repo / "src"
         src_dir.mkdir(parents=True, exist_ok=True)

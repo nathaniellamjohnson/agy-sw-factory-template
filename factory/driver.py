@@ -22,7 +22,7 @@ from factory.proto_io import bootstrap_sys_path  # noqa: E402
 
 bootstrap_sys_path(REPO_ROOT)
 
-from factory import checkpoint, jj_ops, proto_io, state_machine  # noqa: E402
+from factory import checkpoint, cleanup, jj_ops, proto_io, state_machine  # noqa: E402
 from proto import config_pb2, task_pb2  # noqa: E402
 
 
@@ -253,6 +253,7 @@ async def run_factory() -> dict:
                     tester_files,
                     config.boundaries.tester_allowed_prefixes,
                     config.boundaries.tester_forbidden_prefixes,
+                    forbid_media_outside_testdata=True,
                 )
                 if tester_violations:
                     raise RuntimeError(
@@ -313,6 +314,13 @@ async def run_factory() -> dict:
                     task.latest_commit_id = final_commit
                     _persist_queue_and_reports("status and report")
                     checkpoint.clear_checkpoint(REPO_ROOT)
+                    pruned = cleanup.prune_rolling_artifacts(
+                        REPO_ROOT, queue, config.artifact_retention_count
+                    )
+                    if pruned:
+                        log(  # noqa: F821
+                            f"[{task.id}] Pruned old artifact dirs: {[p.name for p in pruned]}"
+                        )
                     completed_ids.append(task.id)
                     log(f"[{task.id}] Merged to {main_bookmark} at {final_commit[:12]}")  # noqa: F821
                     merged = True
@@ -376,7 +384,9 @@ async def run_factory() -> dict:
             # Spec Manager revised/split the task; continue outer loop.
             continue
 
-    return {"status": "DONE", "completed": completed_ids}
+    next_steps = cleanup.format_done_next_steps()
+    log("Queue complete! Suggested next steps:\n" + "\n".join(next_steps))  # noqa: F821
+    return {"status": "DONE", "completed": completed_ids, "next_steps": next_steps}
 
 
 result = await run_factory()  # noqa: F704

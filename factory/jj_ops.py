@@ -14,6 +14,10 @@ DEFAULT_TEST_FILENAME_PATTERNS: tuple[str, ...] = (
     "*.spec.*",
 )
 DEFAULT_MAX_SRC_BINARY_BYTES: int = 2 * 1024 * 1024  # 2 MiB
+EPHEMERAL_SUFFIXES: tuple[str, ...] = (".log", ".tmp", ".pyc")
+EPHEMERAL_FILENAMES: frozenset[str] = frozenset({".DS_Store"})
+EPHEMERAL_DIR_NAMES: frozenset[str] = frozenset({"__pycache__"})
+MEDIA_SUFFIXES: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov")
 
 
 class JJError(RuntimeError):
@@ -59,9 +63,12 @@ def check_path_boundaries(
     allowed_prefixes: Iterable[str],
     forbidden_prefixes: Iterable[str],
     forbidden_filename_patterns: Iterable[str] = (),
+    forbid_ephemeral_files: bool = True,
+    forbid_media_outside_testdata: bool = False,
 ) -> list[str]:
     """Validate that every changed file falls inside allowed_prefixes, outside forbidden_prefixes,
-    and does not match any forbidden_filename_patterns (e.g. test files inside src/).
+    does not match any forbidden_filename_patterns (e.g. test files inside src/),
+    is not an ephemeral/junk file, and (when enabled) is not a stray media output outside testdata/.
     """
     allowed = tuple(allowed_prefixes)
     forbidden = tuple(forbidden_prefixes)
@@ -69,14 +76,33 @@ def check_path_boundaries(
     violations: list[str] = []
     for path in changed_files:
         norm = path.lstrip("./")
+        p = Path(norm)
+        basename = p.name
+        parts = p.parts
+        lower_name = basename.lower()
+
+        if forbid_ephemeral_files and (
+            basename in EPHEMERAL_FILENAMES
+            or any(part in EPHEMERAL_DIR_NAMES for part in parts)
+            or any(lower_name.endswith(ext) for ext in EPHEMERAL_SUFFIXES)
+        ):
+            violations.append(f"Ephemeral/junk file modified: {norm}")
+            continue
+
         if any(norm.startswith(prefix) for prefix in forbidden):
             violations.append(f"Forbidden path modified: {norm}")
         elif allowed and not any(norm.startswith(prefix) for prefix in allowed):
             violations.append(
                 f"Path outside allowed prefixes {list(allowed)}: {norm}"
             )
+        elif forbid_media_outside_testdata and (
+            any(lower_name.endswith(ext) for ext in MEDIA_SUFFIXES)
+            and "testdata" not in parts[:-1]
+        ):
+            violations.append(
+                f"Stray media/screenshot file outside testdata/: {norm}"
+            )
         elif filename_patterns:
-            basename = Path(norm).name
             matched = next(
                 (pat for pat in filename_patterns if fnmatch.fnmatch(basename, pat)),
                 None,
