@@ -1,0 +1,35 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "config_proto",
+    srcs = ["config.proto"],
+)
+
+py_proto_library(
+    name = "config_py_proto",
+    deps = [":config_proto"],
+)
+
+proto_library(
+    name = "task_proto",
+    srcs = ["task.proto"],
+    deps = [":config_proto"],
+)
+
+py_proto_library(
+    name = "task_py_proto",
+    deps = [":task_proto"],
+)
+
+proto_library(
+    name = "test_report_proto",
+    srcs = ["test_report.proto"],
+)
+
+py_proto_library(
+    name = "test_report_py_proto",
+    deps = [":test_report_proto"],
+)

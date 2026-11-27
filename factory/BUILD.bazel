@@ -1,0 +1,52 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["config.textproto"])
+
+py_library(
+    name = "proto_io",
+    srcs = [
+        "__init__.py",
+        "proto_io.py",
+    ],
+    deps = [
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+        "//proto:test_report_py_proto",
+    ],
+)
+
+py_library(
+    name = "jj_ops",
+    srcs = [
+        "__init__.py",
+        "jj_ops.py",
+    ],
+)
+
+py_library(
+    name = "state_machine",
+    srcs = [
+        "__init__.py",
+        "state_machine.py",
+    ],
+    deps = [
+        ":proto_io",
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+        "//proto:test_report_py_proto",
+    ],
+)
+
+py_binary(
+    name = "queue_cli",
+    srcs = ["//scripts:queue_cli.py"],
+    main = "//scripts:queue_cli.py",
+    deps = [
+        ":proto_io",
+        ":state_machine",
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+    ],
+)

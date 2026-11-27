@@ -1,0 +1,17 @@
+# Bazel
+bazel-*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Factory runtime workspaces & artifacts
+.factory_workspaces/
+factory/proto_gen/
+tasks/reports/*.png
+tasks/reports/*.log
+
+# OS
+.DS_Store

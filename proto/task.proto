@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package factory;
+
+import "proto/config.proto";
+
+enum TaskStatus {
+  TASK_STATUS_UNSPECIFIED = 0;
+  TASK_STATUS_BACKLOG = 1;
+  TASK_STATUS_READY = 2;
+  TASK_STATUS_IN_PROGRESS = 3;
+  TASK_STATUS_IN_TEST = 4;
+  TASK_STATUS_VCS_MERGE = 5;
+  TASK_STATUS_DONE = 6;
+  TASK_STATUS_BLOCKED = 7;
+  TASK_STATUS_SUPERSEDED = 8;
+}
+
+message AcceptanceCriterion {
+  string id = 1;
+  string description = 2;
+  string verification_hint = 3;
+}
+
+message Task {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  TaskStatus status = 4;
+  // Task IDs that must be TASK_STATUS_DONE before this task can start.
+  repeated string depends_on = 5;
+  repeated AcceptanceCriterion acceptance_criteria = 6;
+  // Specific Bazel targets to build/test (falls back to FactoryConfig.default_bazel_test_target).
+  repeated string bazel_targets = 7;
+  // Optional live E2E harness override for this task (can link a SKILL.md via skill_path).
+  LiveHarness live_harness = 8;
+  // Runtime bookkeeping managed by the driver.
+  int32 attempts = 9;
+  int32 max_attempts = 10;
+  int32 spec_revisions_used = 11;
+  string implementor_change_id = 12;
+  string tester_change_id = 13;
+  string latest_commit_id = 14;
+  string latest_report_path = 15;
+  string blocked_reason = 16;
+  repeated string notes = 17;
+}
+
+message TaskQueue {
+  string project_name = 1;
+  // Ordered serial queue of tasks (dependencies are still validated).
+  repeated Task tasks = 2;
+}

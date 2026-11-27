@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package factory;
+
+enum FindingSeverity {
+  FINDING_SEVERITY_UNSPECIFIED = 0;
+  FINDING_SEVERITY_BLOCKING = 1;
+  FINDING_SEVERITY_NON_BLOCKING = 2;
+}
+
+message CriterionResult {
+  string criterion_id = 1;
+  bool passed = 2;
+  string evidence = 3;
+}
+
+message ReviewFinding {
+  FindingSeverity severity = 1;
+  string file_path = 2;
+  int32 line = 3;
+  string summary = 4;
+  string suggestion = 5;
+}
+
+message TestReport {
+  string task_id = 1;
+  int32 attempt = 2;
+  // Exact jj commit ID of the Implementor's commit A that was tested.
+  string implementor_commit_id = 3;
+  // Exact jj commit ID of the Tester's child commit B (containing tests/).
+  string tester_commit_id = 4;
+  // Overall verdict (must be false if any criterion failed or any BLOCKING finding exists).
+  bool passed = 5;
+  bool bazel_test_passed = 6;
+  string bazel_test_summary = 7;
+  bool live_harness_ran = 8;
+  bool live_harness_passed = 9;
+  string live_harness_summary = 10;
+  repeated CriterionResult criteria_results = 11;
+  repeated ReviewFinding findings = 12;
+  repeated string screenshot_paths = 13;
+  repeated string log_excerpts = 14;
+  string summary = 15;
+}

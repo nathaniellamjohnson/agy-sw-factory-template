@@ -1,0 +1,8 @@
+[project]
+name = "sw-factory-template"
+version = "0.1.0"
+description = "Reusable Antigravity SW Factory template (Bazel + jj + Protobuf)"
+requires-python = ">=3.11"
+dependencies = [
+    "protobuf>=5.29.0",
+]

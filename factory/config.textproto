@@ -1,0 +1,26 @@
+project_name: "sw-factory-template"
+main_bookmark: "main"
+default_bazel_test_target: "//..."
+max_implementor_retries: 3
+allow_spec_manager_revise_once: true
+
+models {
+  spec_manager: MODEL_TIER_INHERIT
+  implementor: MODEL_TIER_INHERIT
+  tester: MODEL_TIER_INHERIT
+  vcs: MODEL_TIER_FLASH
+}
+
+boundaries {
+  implementor_allowed_prefixes: "src/"
+  implementor_forbidden_prefixes: "tests/"
+  implementor_forbidden_prefixes: "tasks/"
+  implementor_forbidden_prefixes: "factory/"
+  implementor_forbidden_prefixes: ".agents/"
+
+  tester_allowed_prefixes: "tests/"
+  tester_forbidden_prefixes: "src/"
+  tester_forbidden_prefixes: "tasks/"
+  tester_forbidden_prefixes: "factory/"
+  tester_forbidden_prefixes: ".agents/"
+}

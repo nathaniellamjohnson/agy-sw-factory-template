@@ -1,0 +1,30 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+py_test(
+    name = "proto_io_test",
+    srcs = ["proto_io_test.py"],
+    data = ["//factory:config.textproto"],
+    deps = [
+        "//factory:proto_io",
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+        "//proto:test_report_py_proto",
+    ],
+)
+
+py_test(
+    name = "state_machine_test",
+    srcs = ["state_machine_test.py"],
+    deps = [
+        "//factory:state_machine",
+        "//proto:config_py_proto",
+        "//proto:task_py_proto",
+        "//proto:test_report_py_proto",
+    ],
+)
+
+py_test(
+    name = "jj_ops_test",
+    srcs = ["jj_ops_test.py"],
+    deps = ["//factory:jj_ops"],
+)

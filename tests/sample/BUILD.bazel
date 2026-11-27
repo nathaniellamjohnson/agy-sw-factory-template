@@ -1,0 +1,7 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+py_test(
+    name = "greeter_test",
+    srcs = ["greeter_test.py"],
+    deps = ["//src/sample:greeter"],
+)

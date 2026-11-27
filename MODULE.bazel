@@ -1,0 +1,12 @@
+module(
+    name = "sw_factory_template",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "protobuf", version = "33.4")
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    python_version = "3.12",
+)

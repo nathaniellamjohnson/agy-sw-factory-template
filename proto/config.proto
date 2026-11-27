@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package factory;
+
+enum ModelTier {
+  MODEL_TIER_UNSPECIFIED = 0;
+  MODEL_TIER_INHERIT = 1;
+  MODEL_TIER_FLASH_LITE = 2;
+  MODEL_TIER_FLASH = 3;
+  MODEL_TIER_PRO = 4;
+}
+
+message RoleModels {
+  ModelTier spec_manager = 1;
+  ModelTier implementor = 2;
+  ModelTier tester = 3;
+  ModelTier vcs = 4;
+}
+
+message PathBoundaries {
+  // Prefixes the Implementor is allowed to create/modify/delete.
+  repeated string implementor_allowed_prefixes = 1;
+  // Prefixes the Implementor is strictly forbidden from touching.
+  repeated string implementor_forbidden_prefixes = 2;
+  // Prefixes the Tester is allowed to create/modify/delete.
+  repeated string tester_allowed_prefixes = 3;
+  // Prefixes the Tester is strictly forbidden from touching.
+  repeated string tester_forbidden_prefixes = 4;
+}
+
+message LiveHarness {
+  // Human-readable name (e.g., "azahar-plus-3ds", "local-dev-server").
+  string name = 1;
+  // Shell command or `bazel run` target to execute the live harness.
+  string command = 2;
+  // Optional path to a SKILL.md teaching the Tester how to drive this harness.
+  string skill_path = 3;
+  // Optional working directory relative to repo root.
+  string working_dir = 4;
+  // Timeout in seconds (0 = default 120s).
+  int32 timeout_seconds = 5;
+  // Directory relative to repo root where screenshots/logs are stored.
+  string artifact_dir = 6;
+}
+
+message FactoryConfig {
+  string project_name = 1;
+  // jj bookmark treated as the trunk/main branch (default: "main").
+  string main_bookmark = 2;
+  // Default Bazel test target run by the Tester (default: "//...").
+  string default_bazel_test_target = 3;
+  // Max Implementor <-> Tester cycles before triggering Spec Manager revision or BLOCKED.
+  int32 max_implementor_retries = 4;
+  // If true, invoke Spec Manager once after max_implementor_retries to revise/split before BLOCKED.
+  bool allow_spec_manager_revise_once = 5;
+  RoleModels models = 6;
+  PathBoundaries boundaries = 7;
+  // Optional project-wide default live harness (can be overridden per Task).
+  LiveHarness default_live_harness = 8;
+}
